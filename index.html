@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NSE and BSE VaR margin calculator</title>
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#12263a;--mut:#546579;--line:#c9d3de;--acc:#0b5cab;--acc-bg:rgba(11,92,171,.1)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e1822;--card:#172533;--ink:#e8eef5;--mut:#9fb0c2;--line:#31465b;--acc:#6db2f5;--acc-bg:rgba(109,178,245,.14)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:720px;margin:auto;padding:20px 14px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+h2{font-size:1.05rem;margin:0 0 8px}
+p{color:var(--mut);margin:4px 0}
+a{color:var(--acc)}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:14px}
+label{display:block;margin-top:10px;font-weight:500}
+input,select{width:100%;padding:10px;margin-top:4px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+.map{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+@media(max-width:540px){.map{grid-template-columns:1fr}}
+.tablist{display:flex;gap:6px;margin-top:14px;border-bottom:1px solid var(--line);padding-bottom:8px;flex-wrap:wrap}
+.tabbtn{width:auto;margin:0;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:600;cursor:pointer}
+.tabbtn[aria-selected="true"]{background:var(--acc-bg);color:var(--acc);border-color:var(--acc)}
+.hit{display:block;width:100%;text-align:left;padding:10px;margin-top:6px;font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.hit:hover{border-color:var(--acc)}
+.hits-empty{margin-top:8px;color:var(--mut);font-size:.95rem}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+td{padding:6px 0;border-bottom:1px solid var(--line)}
+td+td{text-align:right;font-variant-numeric:tabular-nums}
+tr.total-row{font-weight:700;font-size:1.15rem}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.tabs div{border:1px solid var(--line);border-radius:6px;padding:10px}
+.tabs div:last-child{grid-column:1/-1}
+.tabs b{display:block;font-size:1.2rem;margin-top:2px}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.82rem;border:1px solid var(--line);color:var(--mut);margin-top:6px}
+.row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:540px){.row-2{grid-template-columns:1fr}}
+
+/* neon market theme */
+:root{color-scheme:dark;--bg:#060a1f;--card:#0d1433;--ink:#eaf2ff;--mut:#9fb0d8;--line:#263468;--acc:#22e4ff;--acc-bg:rgba(34,228,255,.12);--pink:#ff3fb4;--up:#2dff9a;--down:#ff5c7a}
+body{background:linear-gradient(rgba(34,228,255,.05) 1px,transparent 1px) 0 0/100% 32px,linear-gradient(90deg,rgba(34,228,255,.05) 1px,transparent 1px) 0 0/32px 100%,radial-gradient(900px 500px at 50% -100px,#1b2466,var(--bg)) no-repeat,var(--bg);min-height:100vh}
+h1{font-size:1.9rem;color:#fff;text-shadow:0 0 8px var(--acc),0 0 26px var(--acc)}
+h2{color:#fff;text-shadow:0 0 10px rgba(34,228,255,.7)}
+.candles{display:block;width:100%;height:70px;margin:8px 0}
+.indices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.indices div{background:var(--card);border-top:2px solid var(--acc);border-radius:6px;padding:8px;font-size:.8rem;box-shadow:0 0 14px rgba(34,228,255,.25)}
+.indices b{display:block;font-size:1.05rem}
+.up{color:var(--up);text-shadow:0 0 8px rgba(45,255,154,.6)}.down{color:var(--down);text-shadow:0 0 8px rgba(255,92,122,.6)}
+section{border-color:var(--acc);box-shadow:0 0 6px var(--acc),0 0 24px rgba(34,228,255,.25)}
+input:focus,select:focus,button:focus-visible{outline:none;border-color:var(--pink);box-shadow:0 0 10px var(--pink)}
+.tabbtn[aria-selected="true"],.go{border-color:var(--pink);color:#fff;background:rgba(255,63,180,.18);box-shadow:0 0 12px var(--pink)}
+.go{margin-top:10px;padding:10px 16px;font:inherit;font-weight:700;border:1px solid var(--pink);border-radius:6px;cursor:pointer}
+.check{display:inline-flex;gap:6px;align-items:center;margin-left:12px}.check input{width:auto;margin:0}
+#quote{margin-top:10px}#quote .big{font-size:2rem;font-weight:700}#quote svg{display:block;width:100%;height:80px;margin:6px 0}
+.tabs div{box-shadow:inset 0 0 14px rgba(255,63,180,.22);border-color:rgba(255,63,180,.55)}
+tr.total-row td{color:var(--acc);text-shadow:0 0 8px rgba(34,228,255,.7)}
+@media(max-width:420px){.indices{grid-template-columns:1fr}.check{margin-left:0;display:flex}}
+</style>
+</head>
+<body>
+<main>
+  <h1>VaR margin calculator</h1>
+  <p>Load today’s margin and bhavcopy files from NSE and BSE, then search any scrip. Your files stay on your device; only the symbol is sent to fetch live prices.</p>
+
+  <svg class="candles" viewBox="0 0 720 70" preserveAspectRatio="none" aria-hidden="true" style="filter:drop-shadow(0 0 4px #22e4ff)"><path d="M10 36V52" stroke="#2dff9a"/><rect x="5" y="43" width="10" height="4" fill="#2dff9a"/><path d="M30 28V50" stroke="#2dff9a"/><rect x="25" y="35" width="10" height="10" fill="#2dff9a"/><path d="M50 28V42" stroke="#2dff9a"/><rect x="45" y="35" width="10" height="2" fill="#2dff9a"/><path d="M70 28V50" stroke="#ff5c7a"/><rect x="65" y="35" width="10" height="10" fill="#ff5c7a"/><path d="M90 25V50" stroke="#2dff9a"/><rect x="85" y="32" width="10" height="13" fill="#2dff9a"/><path d="M110 15V39" stroke="#2dff9a"/><rect x="105" y="22" width="10" height="12" fill="#2dff9a"/><path d="M130 15V34" stroke="#ff5c7a"/><rect x="125" y="22" width="10" height="7" fill="#ff5c7a"/><path d="M150 11V34" stroke="#2dff9a"/><rect x="145" y="18" width="10" height="11" fill="#2dff9a"/><path d="M170 10V25" stroke="#2dff9a"/><rect x="165" y="17" width="10" height="3" fill="#2dff9a"/><path d="M190 10V30" stroke="#ff5c7a"/><rect x="185" y="17" width="10" height="8" fill="#ff5c7a"/><path d="M210 7V30" stroke="#2dff9a"/><rect x="205" y="14" width="10" height="11" fill="#2dff9a"/><path d="M230 7V25" stroke="#ff5c7a"/><rect x="225" y="14" width="10" height="6" fill="#ff5c7a"/><path d="M250 7V25" stroke="#2dff9a"/><rect x="245" y="14" width="10" height="6" fill="#2dff9a"/><path d="M270 7V21" stroke="#2dff9a"/><rect x="265" y="14" width="10" height="2" fill="#2dff9a"/><path d="M290 7V21" stroke="#2dff9a"/><rect x="285" y="14" width="10" height="2" fill="#2dff9a"/><path d="M310 7V22" stroke="#ff5c7a"/><rect x="305" y="14" width="10" height="3" fill="#ff5c7a"/><path d="M330 8V23" stroke="#ff5c7a"/><rect x="325" y="15" width="10" height="3" fill="#ff5c7a"/><path d="M350 7V23" stroke="#2dff9a"/><rect x="345" y="14" width="10" height="4" fill="#2dff9a"/><path d="M370 7V21" stroke="#2dff9a"/><rect x="365" y="14" width="10" height="2" fill="#2dff9a"/><path d="M390 7V21" stroke="#2dff9a"/><rect x="385" y="14" width="10" height="2" fill="#2dff9a"/><path d="M410 7V26" stroke="#ff5c7a"/><rect x="405" y="14" width="10" height="7" fill="#ff5c7a"/><path d="M430 12V27" stroke="#ff5c7a"/><rect x="425" y="19" width="10" height="3" fill="#ff5c7a"/><path d="M450 7V27" stroke="#2dff9a"/><rect x="445" y="14" width="10" height="8" fill="#2dff9a"/><path d="M470 7V27" stroke="#ff5c7a"/><rect x="465" y="14" width="10" height="8" fill="#ff5c7a"/><path d="M490 7V27" stroke="#2dff9a"/><rect x="485" y="14" width="10" height="8" fill="#2dff9a"/><path d="M510 7V21" stroke="#2dff9a"/><rect x="505" y="14" width="10" height="2" fill="#2dff9a"/><path d="M530 7V29" stroke="#ff5c7a"/><rect x="525" y="14" width="10" height="10" fill="#ff5c7a"/><path d="M550 15V37" stroke="#ff5c7a"/><rect x="545" y="22" width="10" height="10" fill="#ff5c7a"/><path d="M570 23V43" stroke="#ff5c7a"/><rect x="565" y="30" width="10" height="8" fill="#ff5c7a"/><path d="M590 18V43" stroke="#2dff9a"/><rect x="585" y="25" width="10" height="13" fill="#2dff9a"/><path d="M610 18V38" stroke="#ff5c7a"/><rect x="605" y="25" width="10" height="8" fill="#ff5c7a"/><path d="M630 24V44" stroke="#ff5c7a"/><rect x="625" y="31" width="10" height="8" fill="#ff5c7a"/><path d="M650 30V44" stroke="#2dff9a"/><rect x="645" y="37" width="10" height="2" fill="#2dff9a"/><path d="M670 19V44" stroke="#2dff9a"/><rect x="665" y="26" width="10" height="13" fill="#2dff9a"/><path d="M690 14V33" stroke="#2dff9a"/><rect x="685" y="21" width="10" height="7" fill="#2dff9a"/><path d="M710 7V28" stroke="#2dff9a"/><rect x="705" y="14" width="10" height="9" fill="#2dff9a"/></svg>
+  <div class="indices" id="indices"></div>
+
+  <div class="tablist" role="tablist" aria-label="Sections">
+    <button class="tabbtn" role="tab" id="tab-calc" aria-controls="panel-calc" aria-selected="true">Calculator</button>
+    <button class="tabbtn" role="tab" id="tab-files" aria-controls="panel-files" aria-selected="false">Files &amp; mapping <span id="file-badge" class="badge">0/4</span></button>
+    <button class="tabbtn" role="tab" id="tab-help" aria-controls="panel-help" aria-selected="false">Formulas &amp; notes</button>
+  </div>
+
+  <div id="panel-calc" role="tabpanel" aria-labelledby="tab-calc">
+    <section>
+      <h2>Search and calculate</h2>
+      <p id="status" role="status">No margin files loaded yet. Open <strong>Files &amp; mapping</strong> to load NSE/BSE files.</p>
+      <label>Scrip name, BSE code or ISIN
+        <input id="q" placeholder="e.g. RELIANCE or 500325" autocomplete="off">
+      </label>
+      <div id="hits"></div>
+      <div class="row-2">
+        <label>Quantity
+          <input id="qty" type="number" min="0" step="1" value="1">
+        </label>
+        <label>Price per share (₹)
+          <input id="px" type="number" min="0" step="0.05">
+        </label>
+      </div>
+      <button type="button" class="go" id="live">Get live CMP</button>
+      <label class="check"><input type="checkbox" id="auto"> Refresh every 30 seconds</label>
+      <p id="src" role="status"></p>
+      <div id="quote"></div>
+      <label>Funds available (₹), to see the maximum quantity
+        <input id="funds" type="number" min="0">
+      </label>
+      <div id="out"></div>
+    </section>
+  </div>
+
+  <div id="panel-files" role="tabpanel" aria-labelledby="tab-files" hidden>
+    <section>
+      <h2>Margin files</h2>
+      <p id="nse-auto-status" role="status" aria-live="polite">NSE EOD VaR file: waiting to load automatically…</p>
+      <label>Manual NSE file backup (C_VAR1_DDMMYYYY_6.DAT)
+        <input type="file" id="nf" accept=".dat,.csv,.txt">
+      </label>
+      <p><a href="https://www.nseindia.com/all-reports" target="_blank" rel="noopener">Download from NSE All Reports</a></p>
+
+      <label>BSE file (VaR and ELM file)
+        <input type="file" id="bf" accept=".dat,.csv,.txt">
+      </label>
+      <p><a href="https://www.bseindia.com/members/index" target="_blank" rel="noopener">Download from BSE members page</a></p>
+
+      <div id="mapbox" hidden>
+        <p>Check that each BSE column is matched correctly, then return to Calculator.</p>
+        <div class="map" id="map"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Bhavcopy files (for auto-fill price)</h2>
+      <label>NSE bhavcopy (unzipped CSV / TXT)
+        <input type="file" id="np" accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel,*/*">
+      </label>
+      <p><a href="https://www.nseindia.com/all-reports" target="_blank" rel="noopener">Download NSE bhavcopy</a></p>
+      <p id="ps_NSE" role="status"></p>
+
+      <label>BSE bhavcopy (CSV / TXT)
+        <input type="file" id="bp" accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel,*/*">
+      </label>
+      <p><a href="https://www.bseindia.com/markets/MarketInfo/BhavCopy.aspx" target="_blank" rel="noopener">Download BSE bhavcopy</a></p>
+      <p id="ps_BSE" role="status"></p>
+    </section>
+  </div>
+
+  <div id="panel-help" role="tabpanel" aria-labelledby="tab-help" hidden>
+    <section>
+      <h2>Margin calculations</h2>
+      <p>All percentage totals are capped at <strong>100%</strong> in the display, while showing the uncapped percentage if it exceeds 100%.</p>
+      <table>
+        <tr><td>Base total margin</td><td><code>t</code> if present, else <code>VaR + ELM + Adhoc</code></td></tr>
+        <tr><td>3× ELM stress</td><td><code>VaR + 3 × ELM + Adhoc</code></td></tr>
+        <tr><td>5× ELM stress</td><td><code>VaR + 5 × ELM + Adhoc</code></td></tr>
+      </table>
+      <p style="margin-top:10px">Tip: If a scrip appears in both NSE and BSE files, selecting it shows side-by-side breakdowns whenever both exchanges have a match.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let nse = [], bseRows = [], bse = [], head = [], pick = null;
+const loaded = { nf: false, bf: false, np: false, bp: false };
+const prices = { NSE: [], BSE: [] };
+
+const FIELDS = [
+  ["code", "Scrip code", /scrip.?code|security.?code|^code/i],
+  ["name", "Scrip name", /scrip.?(name|id)|security.?name|symbol/i],
+  ["isin", "ISIN", /isin/i],
+  ["v", "VaR %", /var.?margin|var.?rate/i],
+  ["e", "ELM %", /elm|extreme/i],
+  ["a", "Additional %", /ad.?hoc|additional/i]
+];
+
+const split = t => t.split(/\r?\n/).filter(l => l.trim()).map(l => l.split(/[,|]/).map(c => c.trim().replace(/^"|"$/g, "")));
+const num = x => {
+  if (x === undefined || x === null) return null;
+  const s = String(x).trim().replace(/,/g, "");
+  return (s === "" || isNaN(+s)) ? null : +s;
+};
+
+function setTab(name) {
+  for (const t of ["calc", "files", "help"]) {
+    const selected = t === name;
+    $("tab-" + t).setAttribute("aria-selected", String(selected));
+    $("panel-" + t).hidden = !selected;
+  }
+}
+for (const t of ["calc", "files", "help"]) {
+  $("tab-" + t).addEventListener("click", () => setTab(t));
+}
+
+function updateBadge() {
+  const count = Object.values(loaded).filter(Boolean).length;
+  $("file-badge").textContent = `${count}/4`;
+}
+
+function status(msg) {
+  if (msg) { $("status").textContent = msg; return; }
+  $("status").textContent = `Loaded: NSE ${nse.length} scrips, BSE ${bse.length} scrips.`;
+}
+
+async function loadNseText(text, filename, sourceLabel) {
+  const rows = split(text);
+  nse = rows
+    .filter(r => r[0] === "20" && r.length >= 8)
+    .map(r => ({
+      ex: "NSE", name: r[1], series: r[2], isin: r[3], code: "",
+      v: num(r[6]), e: num(r[7]), a: num(r[8]), t: num(r[9]), file: filename
+    }))
+    .filter(x => x.v !== null && x.e !== null);
+
+  if (!nse.length) {
+    $("nse-auto-status").textContent =
+      `${sourceLabel}: file downloaded, but the existing parser found no NSE records. Manual upload is available below.`;
+    status("No NSE records found. Check the DAT format or choose the file manually.");
+    return false;
+  }
+
+  loaded.nf = true;
+  updateBadge();
+  pick = null;
+  search();
+  status(null);
+  $("nse-auto-status").textContent =
+    `${sourceLabel}: loaded ${nse.length.toLocaleString("en-IN")} NSE scrips from ${filename}.`;
+  return true;
+}
+
+// Keep the manual upload as a working fallback.
+$("nf").onchange = async ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  try {
+    $("nse-auto-status").textContent = "Reading manually selected NSE file…";
+    await loadNseText(await f.text(), f.name, "Manual upload");
+  } catch (err) {
+    $("nse-auto-status").textContent = `Manual NSE upload failed: ${err.message}`;
+  }
+};
+
+// Fetch the latest EOD file through the same-origin Netlify Function.
+async function loadLatestNseEod() {
+  const el = $("nse-auto-status");
+  el.textContent = "Fetching latest NSE EOD VaR file…";
+  try {
+    const response = await fetch("/.netlify/functions/nse-var", {
+      method: "GET",
+      cache: "no-store",
+      headers: { "Accept": "text/plain" }
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(detail || `Netlify Function returned HTTP ${response.status}`);
+    }
+    const filename = response.headers.get("X-NSE-Filename") || "latest NSE EOD file";
+    const tradingDate = response.headers.get("X-NSE-Trading-Date") || "";
+    const text = await response.text();
+    if (!text || text.trim().startsWith("<")) {
+      throw new Error("NSE returned an empty file or an HTML challenge page.");
+    }
+    const loadedOk = await loadNseText(text, filename, "Automatic load");
+    if (loadedOk && tradingDate) {
+      el.textContent = `Automatic load successful: ${filename} (trading date ${tradingDate}). ${nse.length.toLocaleString("en-IN")} NSE scrips loaded.`;
+    }
+  } catch (err) {
+    el.textContent = `Automatic NSE load failed: ${err.message}. Use the manual upload below.`;
+    // Do not clear an already loaded manual or previously loaded NSE file.
+    if (!nse.length) status("NSE file not loaded. Use the manual upload in Files & mapping.");
+  }
+};
+
+$("bf").onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  loaded.bf = true; updateBadge();
+  const rows = split(await f.text()); if (!rows.length) return;
+  const hasHead = rows[0].some(c => /isin|var|scrip|security/i.test(c));
+  const width = Math.max(...rows.slice(0, 20).map(r => r.length));
+  head = Array.from({ length: width }, (_, i) => (hasHead && rows[0][i]) ? rows[0][i] : `Column ${i + 1} (${rows[0][i] || ""})`);
+  bseRows = hasHead ? rows.slice(1) : rows;
+  bseRows.file = f.name;
+  $("map").innerHTML = "";
+  for (const [k, label, re] of FIELDS) {
+    const l = document.createElement("label"), s = document.createElement("select");
+    s.id = "m_" + k;
+    s.add(new Option("Not in file", -1));
+    head.forEach((h, i) => s.add(new Option(h, i)));
+    s.value = hasHead ? head.findIndex(h => re.test(h)) : -1;
+    s.onchange = build;
+    l.append(label, s);
+    $("map").append(l);
+  }
+  $("mapbox").hidden = false;
+  build();
+};
+
+function build() {
+  const g = (r, k) => r[+$("m_" + k).value];
+  const ok = ["v", "e"].every(k => +$("m_" + k).value >= 0) && ["code", "name", "isin"].some(k => +$("m_" + k).value >= 0);
+  bse = !ok ? [] : bseRows.map(r => ({
+    ex: "BSE",
+    code: g(r, "code") || "",
+    name: g(r, "name") || g(r, "code") || g(r, "isin"),
+    isin: g(r, "isin") || "",
+    series: "",
+    v: num(g(r, "v")),
+    e: num(g(r, "e")),
+    a: num(g(r, "a")),
+    t: null,
+    file: bseRows.file
+  })).filter(x => x.v !== null && x.e !== null);
+  status(ok ? null : "Match the BSE VaR %, ELM % and scrip columns above.");
+  pick = null; search();
+}
+
+function search() {
+  const q = $("q").value.trim().toUpperCase();
+  $("hits").innerHTML = "";
+  if (pick) { show(); return; }
+  $("out").innerHTML = "";
+  if (!q) return;
+  const all = [...nse, ...bse];
+  const has = x => [x.name, x.code, x.isin].some(s => (s || "").toUpperCase().includes(q));
+  const found = all.filter(has);
+  const isins = new Set(found.map(x => x.isin).filter(Boolean));
+  const seen = new Set(), list = [];
+  for (const x of [...found, ...all.filter(x => isins.has(x.isin))]) {
+    const k = `${x.ex}:${x.name.toUpperCase()}:${x.series}`;
+    if (!seen.has(k)) { seen.add(k); list.push(x); }
+  }
+  list.sort((a, b) => (b.name.toUpperCase() === q) - (a.name.toUpperCase() === q));
+  if (!list.length) {
+    const d = document.createElement("div");
+    d.className = "hits-empty";
+    d.textContent = all.length ? "No matching scrip." : "Load a margin file first.";
+    $("hits").append(d);
+    return;
+  }
+  for (const x of list.slice(0, 10)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hit";
+    b.textContent = `[${x.ex}] ${x.name} ${x.series} ${x.isin}`.trim();
+    b.onclick = () => {
+      pick = x;
+      fill();
+      $("q").value = x.name;
+      $("hits").innerHTML = "";
+      show();
+      fetchCMP();
+    };
+    $("hits").append(b);
+  }
+}
+
+function show() {
+  const out = $("out"); out.innerHTML = "";
+  const value = (+$("qty").value || 0) * (+$("px").value || 0);
+  const money = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  for (const [ex, data] of [["NSE", nse], ["BSE", bse]]) {
+    const x = (pick.ex === ex && pick) || data.find(r =>
+      (r.name.toUpperCase() === pick.name.toUpperCase() || (pick.isin && r.isin === pick.isin)) &&
+      (!pick.series || !r.series || r.series === pick.series)
+    );
+    const h = document.createElement("h2");
+    h.style.marginTop = "16px";
+    h.textContent = x ? `${ex}: ${x.name} ${x.series}` : `${ex}: not found in the loaded file`;
+    out.append(h);
+    if (!x) continue;
+
+    const total = Math.min(100, x.t ?? (x.v + x.e + (x.a || 0)));
+    const t = document.createElement("table");
+    const rows = [["VaR", x.v, false], ["ELM", x.e, false], ["Total margin", total, true]];
+    for (const [label, pct, isTotal] of rows) {
+      const tr = t.insertRow();
+      if (isTotal) tr.className = "total-row";
+      tr.insertCell().textContent = `${label} ${pct.toFixed(2)}%`;
+      tr.insertCell().textContent = value ? money(value * pct / 100) : "Enter price";
+    }
+
+    const p = document.createElement("p");
+    p.textContent = "Source file: " + x.file;
+
+    const tabs = document.createElement("div");
+    tabs.className = "tabs";
+    const stress = [
+      ["VaR + 3 × ELM + Adhoc", x.v + 3 * x.e + (x.a || 0)],
+      ["VaR + 5 × ELM + Adhoc", x.v + 5 * x.e + (x.a || 0)],
+      ["Adhoc margin", x.a]
+    ];
+    for (const [label, raw] of stress) {
+      const d = document.createElement("div"), b = document.createElement("b"), m = document.createElement("span");
+      d.append(label);
+      if (raw === null || raw === undefined) {
+        b.textContent = "Not in file";
+      } else {
+        const capped = Math.min(100, raw);
+        b.textContent = capped.toFixed(2) + "%";
+        m.textContent = value ? money(value * capped / 100) : "Enter price";
+        if (raw > 100) {
+          const n = document.createElement("span");
+          n.textContent = ` (${raw.toFixed(2)}% before the 100% cap)`;
+          d.append(n);
+        }
+      }
+      d.append(b, m);
+      tabs.append(d);
+    }
+    const funds = +$("funds").value, price = +$("px").value;
+    if (funds > 0 && price > 0 && total > 0) {
+      const mq = document.createElement("p");
+      mq.textContent = `Maximum quantity at total margin: ${Math.floor(funds / (price * total / 100)).toLocaleString("en-IN")} shares.`;
+      out.append(mq);
+    }
+    out.append(t, tabs, p);
+  }
+}
+
+function fill() {
+  $("px").value = ""; $("src").textContent = "";
+  if (!pick) return;
+  const same = r => (pick.isin && r.isin === pick.isin) || (pick.code && r.code === pick.code) || r.name === pick.name.toUpperCase();
+  for (const ex of [pick.ex, pick.ex === "NSE" ? "BSE" : "NSE"]) {
+    const m = prices[ex].filter(same);
+    const r = m.find(x => x.series === pick.series) || m[0];
+    if (r) {
+      $("px").value = r.price;
+      $("src").textContent = `Price from ${ex} bhavcopy dated ${r.date}. You can edit it.`;
+      return;
+    }
+  }
+  $("src").textContent = "No price found. Load a bhavcopy or type the price.";
+}
+
+for (const [id, ex] of [["np", "NSE"], ["bp", "BSE"]]) {
+  $(id).onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    loaded[id] = true; updateBadge();
+    const [h, ...rows] = split(await f.text());
+    const H = (h || []).map(x => x.replace(/^\uFEFF/, "").trim().toUpperCase());
+    const idx = n => H.findIndex(x => n.split("|").includes(x));
+    const c = [
+      "TCKRSYMB|SYMBOL|SC_NAME|SCRIP_NAME",
+      "CLSPRIC|CLOSE_PRICE|CLOSE|PREV_CLOSE",
+      "LASTPRIC|LAST_PRICE|LAST|LTP",
+      "ISIN|ISIN_CODE",
+      "SCTYSRS|SERIES",
+      "FININSTRMID|SC_CODE",
+      "TRADDT|DATE1|TIMESTAMP|TRADING_DATE"
+    ].map(idx);
+
+    prices[ex] = (c[0] < 0 || (c[1] < 0 && c[2] < 0)) ? [] : rows.map(r => {
+      const last = num(r[c[2]]), close = num(r[c[1]]);
+      return {
+        name: (r[c[0]] || "").toUpperCase(),
+        price: last !== null ? last : close,
+        isin: r[c[3]] || "",
+        series: r[c[4]] || "",
+        code: r[c[5]] || "",
+        date: r[c[6]] || "unknown"
+      };
+    }).filter(x => x.price !== null && x.price > 0);
+
+    $("ps_" + ex).textContent = prices[ex].length
+      ? `${ex} prices loaded: ${prices[ex].length}.`
+      : `Could not recognise ${ex} bhavcopy columns. Headers found: ${H.slice(0, 6).join(", ")}`;
+    if (pick) { fill(); show(); fetchCMP(); }
+  };
+}
+
+$("q").oninput = () => {
+  if (pick) { $("px").value = ""; $("src").textContent = ""; }
+  pick = null;
+  clearQuote();
+  search();
+};
+$("qty").oninput = () => { if (pick) show(); };
+$("px").oninput = () => { seq++; $("auto").checked = false; $("src").textContent = "Using your price."; if (pick) show(); };
+
+let seq = 0;
+const inr = n => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+async function yahoo(sym) {
+  const r = await fetch(`/yf/${encodeURIComponent(sym)}?interval=5m&range=1d&_=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  const d = (await r.json()).chart.result?.[0];
+  if (!d || !d.meta.regularMarketPrice) throw new Error(404);
+  return d;
+}
+
+function symbols() {
+  if (!pick) {
+    const q = $("q").value.trim().toUpperCase().replace(/\s+/g, "");
+    if (!q) return [];
+    if (/\.(NS|BO)$/.test(q)) return [q];
+    return /^\d{6}$/.test(q) ? [q + ".BO"] : [q + ".NS", q + ".BO"];
+  }
+  const same = r => r.name.toUpperCase() === pick.name.toUpperCase() || (pick.isin && r.isin === pick.isin);
+  const n = pick.ex === "NSE" ? pick : nse.find(same), b = pick.ex === "BSE" ? pick : bse.find(same);
+  const list = [];
+  if (n) list.push((["SM", "ST"].includes(n.series) ? `${n.name}-${n.series}` : n.name) + ".NS", n.name + ".NS");
+  if (b && b.code) list.push(b.code + ".BO");
+  return [...new Set(list)];
+}
+
+function clearQuote() { seq++; $("quote").innerHTML = ""; }
+
+async function fetchCMP() {
+  const id = ++seq, list = symbols();
+  if (!list.length) { $("src").textContent = "Type or select a scrip first."; return; }
+  $("src").textContent = "Fetching price from Yahoo Finance…";
+  let last;
+  for (const sym of list) {
+    try {
+      const d = await yahoo(sym);
+      if (id !== seq) return;
+      const m = d.meta;
+      $("px").value = m.regularMarketPrice.toFixed(2);
+      $("src").textContent = `${sym} price from Yahoo Finance, last trade ${new Date(m.regularMarketTime * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST. It may be delayed.`;
+      drawQuote(sym, d);
+      if (pick) show();
+      return;
+    } catch (e) { last = e.message; }
+  }
+  if (id !== seq) return;
+  $("quote").innerHTML = "";
+  $("src").textContent = `Could not fetch a live price (${last}). The price box may hold an older value; check it or type the price.`;
+}
+
+function drawQuote(sym, d) {
+  const m = d.meta, prev = m.chartPreviousClose, p = m.regularMarketPrice;
+  const pts = (d.indicators?.quote?.[0]?.close || []).filter(v => v != null);
+  const diff = prev ? p - prev : 0, cls = diff < 0 ? "down" : "up";
+  const lo = Math.min(...pts), span = Math.max(...pts) - lo || 1;
+  const line = pts.map((v, i) => `${(i * 300 / (pts.length - 1)).toFixed(1)},${(75 - (v - lo) / span * 70).toFixed(1)}`).join(" ");
+  const range = (a, b) => a && b ? `${inr(a)} to ${inr(b)}` : "not available";
+  $("quote").innerHTML = `<div class="big ${cls}">₹${inr(p)}</div>
+    ${prev ? `<div class="${cls}">${diff < 0 ? "▼" : "▲"} ${inr(Math.abs(diff))} (${(diff / prev * 100).toFixed(2)}%)</div>` : ""}
+    ${pts.length > 1 ? `<svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Intraday price chart" class="${cls}"><polyline fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" points="${line}"/></svg>` : ""}
+    <p>Day range: ${range(m.regularMarketDayLow, m.regularMarketDayHigh)}</p>
+    <p>52 week range: ${range(m.fiftyTwoWeekLow, m.fiftyTwoWeekHigh)}</p>`;
+}
+
+const INDICES = [["Nifty 50", "^NSEI"], ["Sensex", "^BSESN"], ["Bank Nifty", "^NSEBANK"]];
+async function indices() {
+  const cards = await Promise.all(INDICES.map(async ([label, sym]) => {
+    try {
+      const m = (await yahoo(sym)).meta, pc = (m.regularMarketPrice / m.chartPreviousClose - 1) * 100;
+      return `<div>${label}<b>${inr(m.regularMarketPrice)}</b><span class="${pc < 0 ? "down" : "up"}">${pc < 0 ? "▼" : "▲"} ${Math.abs(pc).toFixed(2)}%</span></div>`;
+    } catch { return `<div>${label}<b>Unavailable</b></div>`; }
+  }));
+  $("indices").innerHTML = cards.join("");
+}
+
+$("live").onclick = fetchCMP;
+$("q").onkeydown = e => { if (e.key === "Enter") fetchCMP(); };
+$("funds").oninput = () => { if (pick) show(); };
+setInterval(() => { if (!document.hidden && $("auto").checked) { fetchCMP(); indices(); } }, 30000);
+indices();
+loadLatestNseEod();
+</script>
+</body>
+</html>
